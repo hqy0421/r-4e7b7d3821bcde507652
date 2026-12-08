@@ -72,11 +72,27 @@ func (d workbench) briefing(w http.ResponseWriter, req *http.Request) {
 		noteError(w, err)
 		return
 	}
+	scope.Withdrawals = make([]replay.Withdrawal, 0, len(data.Withdrawals))
+	for _, withdrawal := range data.Withdrawals {
+		scope.Withdrawals = append(scope.Withdrawals, replay.Withdrawal{
+			ID:          withdrawal.ID,
+			HandoffID:   withdrawal.HandoffID,
+			EffectiveMS: withdrawal.EffectiveMS,
+			Reason:      withdrawal.Reason,
+		})
+	}
 	selected := analysis.Select(replay.Run(snap.Show, scope), filter)
+	active := make([]notebook.Withdrawal, 0, len(data.Withdrawals))
+	for _, withdrawal := range data.Withdrawals {
+		if withdrawal.EffectiveMS <= selected.AsOfMS {
+			active = append(active, withdrawal)
+		}
+	}
 	view := webui.Briefing{
-		Report: selected,
-		SHA256: snap.SHA256,
-		Notes:  visibleNotes(data.Items, selected),
+		Report:      selected,
+		SHA256:      snap.SHA256,
+		Notes:       visibleNotes(data.Items, selected),
+		Withdrawals: active,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'")

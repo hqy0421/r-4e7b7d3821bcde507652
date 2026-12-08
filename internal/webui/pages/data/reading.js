@@ -6,6 +6,7 @@ export const statusText = {
 };
 
 const faultText = {
+  output_withdrawn: "该译台输出已被手记撤回",
   upstream_unobserved: "当前看不到上游输出",
   different_original: "上游来自其他原讲段",
   cyclic_reference: "交接形成循环",

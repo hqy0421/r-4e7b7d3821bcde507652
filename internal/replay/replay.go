@@ -2,6 +2,7 @@ package replay
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
 	"languagerelay/internal/model"
@@ -12,17 +13,34 @@ const (
 	Broken  = "broken"
 	Late    = "late"
 	Covered = "covered"
+
+	// OutputWithdrawn marks a chain that uses a booth output the notebook
+	// has retracted. The fault is attributed to the exact withdrawn hop.
+	OutputWithdrawn = "output_withdrawn"
 )
 
+// Withdrawal is a notebook-registered retraction of one exact recorded
+// booth output (a handoff id). It only changes a replay whose cutoff is at
+// or after EffectiveMS; earlier cutoffs keep adjudicating the original
+// chain as the facts recorded at that time.
+type Withdrawal struct {
+	ID          string `json:"id,omitempty"`
+	HandoffID   string `json:"handoff_id"`
+	EffectiveMS int64  `json:"effective_at_ms"`
+	Reason      string `json:"reason,omitempty"`
+}
+
 type Scope struct {
-	SegmentID string
-	AtMS      *int64
+	SegmentID   string
+	AtMS        *int64
+	Withdrawals []Withdrawal
 }
 
 type Report struct {
 	ShowID    string   `json:"show_id"`
 	AsOfMS    int64    `json:"as_of_ms"`
 	SegmentID string   `json:"segment_id,omitempty"`
+	Withdrawn []string `json:"withdrawn,omitempty"`
 	Results   []Result `json:"results"`
 }
 
@@ -70,11 +88,12 @@ type directionKey struct {
 }
 
 type eventIndex struct {
-	hops    map[string]model.Handoff
-	outputs map[deliveryKey][]model.Handoff
-	windows map[directionKey][]model.Window
-	dirs    map[string]bool
-	asOfMS  int64
+	hops      map[string]model.Handoff
+	outputs   map[deliveryKey][]model.Handoff
+	windows   map[directionKey][]model.Window
+	dirs      map[string]bool
+	withdrawn map[string]string // active withdrawn handoff id -> withdrawal record id
+	asOfMS    int64
 }
 
 func Run(show model.Show, scope Scope) Report {
@@ -82,7 +101,8 @@ func Run(show model.Show, scope Scope) Report {
 		ShowID: show.ID, SegmentID: scope.SegmentID, AsOfMS: cutoff(show, scope),
 		Results: make([]Result, 0),
 	}
-	idx := buildIndex(show, report.AsOfMS)
+	idx := buildIndex(show, report.AsOfMS, scope.Withdrawals)
+	report.Withdrawn = slices.Sorted(maps.Keys(idx.withdrawn))
 	segments := make(map[string]model.Segment, len(show.Segments))
 	for _, segment := range show.Segments {
 		segments[segment.ID] = segment
@@ -115,12 +135,24 @@ func cutoff(show model.Show, scope Scope) int64 {
 	return latest
 }
 
-func buildIndex(show model.Show, asOfMS int64) eventIndex {
+func buildIndex(show model.Show, asOfMS int64, withdrawals []Withdrawal) eventIndex {
 	idx := eventIndex{
-		hops:    make(map[string]model.Handoff),
-		outputs: make(map[deliveryKey][]model.Handoff),
-		windows: make(map[directionKey][]model.Window),
-		dirs:    make(map[string]bool), asOfMS: asOfMS,
+		hops:      make(map[string]model.Handoff),
+		outputs:   make(map[deliveryKey][]model.Handoff),
+		windows:   make(map[directionKey][]model.Window),
+		dirs:      make(map[string]bool),
+		withdrawn: make(map[string]string),
+		asOfMS:    asOfMS,
+	}
+	// A withdrawal is in force from its effective moment onward; the cutoff
+	// is inclusive, matching output visibility at exactly the cutoff time.
+	for _, withdrawal := range withdrawals {
+		if withdrawal.HandoffID == "" || withdrawal.EffectiveMS > asOfMS {
+			continue
+		}
+		if _, exists := idx.withdrawn[withdrawal.HandoffID]; !exists {
+			idx.withdrawn[withdrawal.HandoffID] = withdrawal.ID
+		}
 	}
 	for _, hop := range show.Handoffs {
 		idx.hops[hop.ID] = hop
@@ -185,6 +217,14 @@ func (idx eventIndex) trace(origin model.Segment, last model.Handoff) ([]Step, *
 			return nil, fault("beyond_two_hops", parent.ID, parent.ParentID)
 		}
 		hops = []model.Handoff{parent, last}
+	}
+	// An active withdrawal retracts every chain that passes through the exact
+	// withdrawn output, whether that output is the final delivery hop or an
+	// upstream relay. The record itself stays visible as a candidate verdict.
+	for _, hop := range hops {
+		if withdrawalID, withdrawn := idx.withdrawn[hop.ID]; withdrawn {
+			return nil, fault(OutputWithdrawn, hop.ID, withdrawalID)
+		}
 	}
 	if hops[0].From != origin.Language {
 		return nil, fault("original_language_mismatch", hops[0].ID, origin.ID)

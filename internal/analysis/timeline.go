@@ -22,11 +22,12 @@ type Track struct {
 }
 
 type Timeline struct {
-	FocusMS int64           `json:"focus_ms"`
-	Bounds  Interval        `json:"bounds"`
-	Origins []model.Segment `json:"origins"`
-	Tracks  []Track         `json:"tracks"`
-	Clipped bool            `json:"clipped"`
+	FocusMS   int64           `json:"focus_ms"`
+	Bounds    Interval        `json:"bounds"`
+	Origins   []model.Segment `json:"origins"`
+	Tracks    []Track         `json:"tracks"`
+	Withdrawn []string        `json:"withdrawn"`
+	Clipped   bool            `json:"clipped"`
 }
 
 type Viewport struct {
@@ -50,7 +51,11 @@ func Records(show model.Show, scope replay.Scope, viewport Viewport) (Timeline, 
 	if err != nil {
 		return Timeline{}, err
 	}
-	value := Timeline{FocusMS: report.AsOfMS, Bounds: bounds, Origins: []model.Segment{}, Tracks: []Track{}}
+	withdrawn := report.Withdrawn
+	if withdrawn == nil {
+		withdrawn = []string{}
+	}
+	value := Timeline{FocusMS: report.AsOfMS, Bounds: bounds, Origins: []model.Segment{}, Tracks: []Track{}, Withdrawn: withdrawn}
 	for _, origin := range show.Segments {
 		matches := scope.SegmentID == "" || origin.ID == scope.SegmentID
 		if matches && bounds.StartMS <= origin.AtMS && origin.AtMS <= bounds.EndMS && origin.AtMS <= report.AsOfMS {

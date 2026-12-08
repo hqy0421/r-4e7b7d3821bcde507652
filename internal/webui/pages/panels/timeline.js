@@ -61,7 +61,7 @@ function card(title, values) {
   bindDefinition(byID("track-values"), values);
 }
 
-function trackRow(svg, track, index, point) {
+function trackRow(svg, track, index, point, withdrawn) {
   const y = chart.top + laneHeight * index;
   svg.append(
     image("rect", {x: 0, y: y - 20, width: 960, height: laneHeight, class: index % 2 ? "track-even" : "track-odd"}),
@@ -80,18 +80,22 @@ function trackRow(svg, track, index, point) {
   for (const hop of track.handoffs) {
     const heard = point(hop.heard_ms);
     const done = point(hop.voiced_ms);
-    const group = image("g", {class: "handoff"}, hop.id);
+    const isWithdrawn = withdrawn.has(hop.id);
+    const group = image("g", {class: "handoff" + (isWithdrawn ? " withdrawn" : "")},
+      hop.id + (isWithdrawn ? "（已登记撤回）" : ""));
     group.append(
       image("line", {x1: heard, x2: done, y1: y + 27, y2: y + 27}),
       image("circle", {cx: done, cy: y + 27, r: 5}),
     );
-    bindPoint(group, hop.id, "交接 " + hop.id, () => {
+    bindPoint(group, hop.id, "交接 " + hop.id + (isWithdrawn ? "（已撤回）" : ""), () => {
       svg.querySelector("[data-selected]")?.removeAttribute("data-selected");
       group.setAttribute("data-selected", "true");
-      card("交接 " + hop.id, [
+      const values = [
         ["原讲段", hop.segment_id], ["译台", hop.booth], ["语向", hop.from + " → " + hop.to],
         ["开始接听", at(hop.heard_ms)], ["译出", at(hop.voiced_ms)], ["听源", hop.parent_id ?? "原讲"],
-      ]);
+      ];
+      if (isWithdrawn) values.push(["撤回", "该输出在当前回放时点已生效撤回，不得用于交付"]);
+      card("交接 " + hop.id, values);
     });
     svg.append(group);
   }
@@ -102,13 +106,14 @@ export function paintTimeline(graph) {
   byID("track-detail").hidden = true;
   const total = Math.max(110, chart.top + graph.tracks.length * laneHeight + 16);
   const point = lens(graph.bounds);
+  const withdrawn = new Set(graph.withdrawn ?? []);
   const svg = image("svg", {
     viewBox: "0 0 960 " + total,
     role: "group",
     "aria-label": "口译交接按译台的时间轴",
     class: "clock-chart",
   });
-  graph.tracks.forEach((track, index) => trackRow(svg, track, index, point));
+  graph.tracks.forEach((track, index) => trackRow(svg, track, index, point, withdrawn));
   axis(svg, graph.bounds, point, total);
   for (const origin of graph.origins) {
     const x = point(origin.at_ms);

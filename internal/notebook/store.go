@@ -73,6 +73,16 @@ func (s *Store) Update(show, id string, input Edit) (Record, error) {
 	})
 }
 
+func (s *Store) AddWithdrawal(snapshot archive.Snapshot, input WithdrawalInput) (Record, error) {
+	withdrawal, err := NewWithdrawal(snapshot, input, time.Now())
+	if err != nil {
+		return Record{}, err
+	}
+	return s.commit(snapshot.Show.ID, input.Version, func(current *Record) error {
+		return current.appendWithdrawal(withdrawal)
+	})
+}
+
 func (s *Store) commit(show string, version int64, apply func(*Record) error) (Record, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

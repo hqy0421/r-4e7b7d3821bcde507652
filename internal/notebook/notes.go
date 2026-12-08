@@ -43,8 +43,9 @@ type Note struct {
 }
 
 type Record struct {
-	Version int64  `json:"version"`
-	Items   []Note `json:"items"`
+	Version     int64        `json:"version"`
+	Items       []Note       `json:"items"`
+	Withdrawals []Withdrawal `json:"withdrawals"`
 }
 
 type Add struct {

@@ -12,6 +12,7 @@ import (
 	"languagerelay/internal/evidence"
 	"languagerelay/internal/ingest"
 	"languagerelay/internal/model"
+	"languagerelay/internal/notebook"
 	"languagerelay/internal/replay"
 )
 
@@ -19,10 +20,18 @@ const maxBody = 2 << 20
 
 type API struct {
 	store *archive.Store
+	notes *notebook.Store
 }
 
 func New(store *archive.Store) http.Handler {
-	api := API{store: store}
+	return API{store: store}.Handler()
+}
+
+// Handler builds the archive-facing routes. When notes is set (the workbench
+// process), replay and evidence also adjudicate registered withdrawals with
+// their as-of semantics; with nil notes the routes stay the pure archive
+// replay used by tests and embedders.
+func (api API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -33,6 +42,30 @@ func New(store *archive.Store) http.Handler {
 	mux.HandleFunc("GET /shows/{id}/replay", api.review)
 	mux.HandleFunc("GET /shows/{id}/evidence", api.export)
 	return mux
+}
+
+// scopeWithWithdrawals loads the show notebook and attaches every withdrawal
+// record to the replay scope; the engine decides which are in force at the
+// scope cutoff. A missing notebook file simply means no withdrawals.
+func (api API) scopeWithWithdrawals(w http.ResponseWriter, req *http.Request, snap archive.Snapshot, scope replay.Scope) (replay.Scope, bool) {
+	if api.notes == nil {
+		return scope, true
+	}
+	sheet, err := api.notes.Load(snap.Show.ID)
+	if err != nil {
+		noteError(w, err)
+		return scope, false
+	}
+	scope.Withdrawals = make([]replay.Withdrawal, 0, len(sheet.Withdrawals))
+	for _, withdrawal := range sheet.Withdrawals {
+		scope.Withdrawals = append(scope.Withdrawals, replay.Withdrawal{
+			ID:          withdrawal.ID,
+			HandoffID:   withdrawal.HandoffID,
+			EffectiveMS: withdrawal.EffectiveMS,
+			Reason:      withdrawal.Reason,
+		})
+	}
+	return scope, true
 }
 
 func (api API) create(w http.ResponseWriter, req *http.Request) {
@@ -82,9 +115,14 @@ func (api API) review(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	scope, ok := parseScope(w, req, snap.Show)
-	if ok {
-		writeJSON(w, http.StatusOK, replay.Run(snap.Show, scope))
+	if !ok {
+		return
 	}
+	scope, ok = api.scopeWithWithdrawals(w, req, snap, scope)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, replay.Run(snap.Show, scope))
 }
 
 func (api API) export(w http.ResponseWriter, req *http.Request) {
@@ -93,6 +131,10 @@ func (api API) export(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	scope, ok := parseScope(w, req, snap.Show)
+	if !ok {
+		return
+	}
+	scope, ok = api.scopeWithWithdrawals(w, req, snap, scope)
 	if !ok {
 		return
 	}

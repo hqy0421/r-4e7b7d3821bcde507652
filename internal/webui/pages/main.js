@@ -15,7 +15,7 @@ const status = message => {byID("messages").textContent = message;};
 const context = () => current;
 const scopeForm = byID("scope");
 const viewportForm = byID("viewport");
-const journal = connectJournal(context, visitNote, status);
+const journal = connectJournal(context, visitNote, status, () => load(current.show, current.scope));
 const resetCompare = connectCompare(context);
 const selection = byID("shows");
 
@@ -78,7 +78,7 @@ function paint(data) {
   paintTotals(data.overview);
   fillFilters(report);
   updateResults();
-  journal.prepare(report);
+  journal.prepare(report, undefined, data.handoffs);
   resetCompare(report);
 }
 

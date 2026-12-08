@@ -4,20 +4,23 @@ import (
 	"strings"
 
 	"languagerelay/internal/archive"
+	"languagerelay/internal/model"
 	"languagerelay/internal/replay"
 )
 
 type DeskReport struct {
-	SnapshotSHA256 string        `json:"snapshot_sha256"`
-	Overview       Overview      `json:"overview"`
-	Replay         replay.Report `json:"replay"`
+	SnapshotSHA256 string          `json:"snapshot_sha256"`
+	Overview       Overview        `json:"overview"`
+	Replay         replay.Report   `json:"replay"`
+	Handoffs       []model.Handoff `json:"handoffs"`
 }
 
 func BuildDesk(snap archive.Snapshot, scope replay.Scope) DeskReport {
 	return DeskReport{
 		SnapshotSHA256: snap.SHA256,
-		Overview:       Describe(snap.Show, replay.Scope{AtMS: scope.AtMS}),
+		Overview:       Describe(snap.Show, replay.Scope{AtMS: scope.AtMS, Withdrawals: scope.Withdrawals}),
 		Replay:         replay.Run(snap.Show, scope),
+		Handoffs:       snap.Show.Handoffs,
 	}
 }
 

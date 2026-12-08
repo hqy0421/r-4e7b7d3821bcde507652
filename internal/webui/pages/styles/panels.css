@@ -164,6 +164,22 @@ dd { margin: 0; overflow-wrap: anywhere; }
 #note-form button { justify-self: start; }
 .journal-entry .time-link { margin: .4rem 0; }
 .journal-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.withdrawal-form {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1.5fr) minmax(8rem, 1fr) minmax(10rem, 1.4fr) auto;
+  gap: .45rem;
+  align-items: end;
+  margin: .55rem 0 .8rem;
+}
+.withdrawal-form label { min-width: 0; }
+.withdrawal-form button { justify-self: start; }
+.withdrawal-entry { border-left: 3px solid #a4483f; }
+.status.withdrawn { color: #7b2a2a; background: #f6dcd8; }
+.handoff.withdrawn line { stroke: #8e2f28; stroke-dasharray: 6 4; }
+.handoff.withdrawn circle { fill: #8e2f28; }
+.handoff.withdrawn:hover circle,
+.handoff.withdrawn:focus circle,
+.handoff.withdrawn[data-selected] circle { fill: #5f1712; }
 .comparison {
   border-collapse: collapse;
   width: 100%;
@@ -184,6 +200,9 @@ dd { margin: 0; overflow-wrap: anywhere; }
     max-height: 13rem;
   }
   .result-key { grid-template-columns: max-content 1fr; }
+  .withdrawal-form { grid-template-columns: 1fr 1fr; }
+  .withdrawal-form label:nth-child(3) { grid-column: span 2; }
+  .withdrawal-form button { grid-column: span 2; }
 }
 @media (max-width: 32rem) {
   #totals { grid-template-columns: 1fr 1fr; }

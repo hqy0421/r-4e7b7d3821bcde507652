@@ -123,6 +123,22 @@
       </section>
       <section id="journal-panel" class="module" aria-label="复核事项" hidden>
         <div class="inside">
+          <h2>译台输出撤回</h2>
+          <p class="muted">登记一条指向确切译台输出的撤回与生效时刻。生效后只改依赖该输出的成链结果，有合规备选时自动改用备选；回到生效时刻之前仍可复核原链。</p>
+          <form id="withdrawal-form" class="withdrawal-form">
+            <label>确切译台输出
+              <select name="handoff" required></select>
+            </label>
+            <label>生效时刻（毫秒）
+              <input type="number" name="effective" min="0" max="86400000" step="1" required>
+            </label>
+            <label>撤回说明（可选）
+              <input type="text" name="reason" maxlength="400" placeholder="通知来源或现场依据">
+            </label>
+            <button type="submit">登记撤回</button>
+          </form>
+          <div id="withdrawals"></div>
+          <hr>
           <h2>复核事项</h2>
           <form id="note-form">
             <label>当前时点的需求 <select name="demand" required></select></label>

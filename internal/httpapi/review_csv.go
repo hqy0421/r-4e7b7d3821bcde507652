@@ -30,6 +30,20 @@ func (d workbench) reviewCSV(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
+	sheet, err := d.notes.Load(snap.Show.ID)
+	if err != nil {
+		noteError(w, err)
+		return
+	}
+	scope.Withdrawals = make([]replay.Withdrawal, 0, len(sheet.Withdrawals))
+	for _, withdrawal := range sheet.Withdrawals {
+		scope.Withdrawals = append(scope.Withdrawals, replay.Withdrawal{
+			ID:          withdrawal.ID,
+			HandoffID:   withdrawal.HandoffID,
+			EffectiveMS: withdrawal.EffectiveMS,
+			Reason:      withdrawal.Reason,
+		})
+	}
 	report := analysis.Select(replay.Run(snap.Show, scope), filter)
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", "attachment; filename="+snap.Show.ID+"-review.csv")

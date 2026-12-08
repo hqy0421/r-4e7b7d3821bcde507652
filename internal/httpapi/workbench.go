@@ -13,6 +13,7 @@ import (
 	"languagerelay/internal/archive"
 	"languagerelay/internal/ingest"
 	"languagerelay/internal/notebook"
+	"languagerelay/internal/replay"
 	"languagerelay/internal/webui"
 )
 
@@ -22,10 +23,10 @@ type workbench struct {
 }
 
 func WithWorkbench(store *archive.Store, notes *notebook.Store) http.Handler {
-	base := API{store: store}
+	base := API{store: store, notes: notes}
 	desk := workbench{API: base, notes: notes}
 	mux := http.NewServeMux()
-	mux.Handle("/", New(store))
+	mux.Handle("/", base.Handler())
 	mux.Handle("GET /{$}", webui.Assets())
 	mux.Handle("GET /desk/", http.StripPrefix("/desk", webui.Assets()))
 	mux.HandleFunc("GET /workbench/shows/{id}/view", desk.view)
@@ -33,10 +34,33 @@ func WithWorkbench(store *archive.Store, notes *notebook.Store) http.Handler {
 	mux.HandleFunc("GET /workbench/shows/{id}/notes", desk.listNotes)
 	mux.HandleFunc("POST /workbench/shows/{id}/notes", desk.addNote)
 	mux.HandleFunc("PATCH /workbench/shows/{id}/notes/{note}", desk.updateNote)
+	mux.HandleFunc("GET /workbench/shows/{id}/withdrawals", desk.listWithdrawals)
+	mux.HandleFunc("POST /workbench/shows/{id}/withdrawals", desk.addWithdrawal)
 	mux.HandleFunc("GET /workbench/shows/{id}/briefing", desk.briefing)
 	mux.HandleFunc("GET /workbench/shows/{id}/review.csv", desk.reviewCSV)
 	mux.HandleFunc("POST /workbench/preview", desk.preview)
 	return mux
+}
+
+// scopeWithdrawals loads the show notebook for a workbench read and attaches
+// the registered withdrawals to the replay scope. The returned sheet also
+// lets handlers render the withdrawal register.
+func (d workbench) scopeWithdrawals(w http.ResponseWriter, req *http.Request, snap archive.Snapshot, scope replay.Scope) (replay.Scope, notebook.Record, bool) {
+	sheet, err := d.notes.Load(snap.Show.ID)
+	if err != nil {
+		noteError(w, err)
+		return scope, notebook.Record{}, false
+	}
+	scope.Withdrawals = make([]replay.Withdrawal, 0, len(sheet.Withdrawals))
+	for _, withdrawal := range sheet.Withdrawals {
+		scope.Withdrawals = append(scope.Withdrawals, replay.Withdrawal{
+			ID:          withdrawal.ID,
+			HandoffID:   withdrawal.HandoffID,
+			EffectiveMS: withdrawal.EffectiveMS,
+			Reason:      withdrawal.Reason,
+		})
+	}
+	return scope, sheet, true
 }
 
 func viewHeaders(w http.ResponseWriter) {
@@ -50,9 +74,15 @@ func (d workbench) view(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
-	if scope, ok := parseScope(w, req, snap.Show); ok {
-		writeJSON(w, http.StatusOK, analysis.BuildDesk(snap, scope))
+	scope, ok := parseScope(w, req, snap.Show)
+	if !ok {
+		return
 	}
+	scope, _, ok = d.scopeWithdrawals(w, req, snap, scope)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, analysis.BuildDesk(snap, scope))
 }
 
 func (d workbench) preview(w http.ResponseWriter, req *http.Request) {
@@ -135,6 +165,10 @@ func (d workbench) timeline(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	scope, ok := parseScope(w, copyQuery(req, query), snap.Show)
+	if !ok {
+		return
+	}
+	scope, _, ok = d.scopeWithdrawals(w, req, snap, scope)
 	if !ok {
 		return
 	}
@@ -233,5 +267,33 @@ func (d workbench) updateNote(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, record)
+	}
+}
+
+func (d workbench) listWithdrawals(w http.ResponseWriter, req *http.Request) {
+	viewHeaders(w)
+	if snap, ok := d.load(w, req); ok {
+		sheet, err := d.notes.Load(snap.Show.ID)
+		if err != nil {
+			noteError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, sheet)
+	}
+}
+
+func (d workbench) addWithdrawal(w http.ResponseWriter, req *http.Request) {
+	viewHeaders(w)
+	if snap, ok := d.load(w, req); ok {
+		var input notebook.WithdrawalInput
+		if !decodeNote(w, req, &input) {
+			return
+		}
+		record, err := d.notes.AddWithdrawal(snap, input)
+		if err != nil {
+			noteError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, record)
 	}
 }

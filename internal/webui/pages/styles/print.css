@@ -30,6 +30,15 @@ table { border-collapse: collapse; font-size: .85rem; width: 100%; }
 th, td { text-align: left; padding: .22rem .27rem; border-bottom: 1px solid #d3e0e1; }
 ul { padding-left: 1.2rem; margin: .26rem 0; }
 .note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.withdrawal-register {
+  border-color: #a4483f !important;
+  background: #fdf3f1;
+}
+.withdrawal-register h2 { color: #7b2a2a; }
+.withdrawn-output {
+  font-family: ui-monospace, monospace;
+  color: #7b2a2a;
+}
 @media print {
   :root { background-color: #fff; font-size: 11pt; }
   main { padding: 0; max-width: none; }

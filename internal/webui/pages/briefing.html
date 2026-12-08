@@ -14,6 +14,17 @@
     {{with .Report.SegmentID}}<p>原讲段 {{.}}</p>{{end}}
     <p class="sha">档案指纹 <code>{{.SHA256}}</code></p>
   </header>
+  {{if .Withdrawals}}
+  <section class="withdrawal-register" aria-label="已登记撤回">
+    <h2>译台输出撤回登记（本简报时点已生效）</h2>
+    <ul>{{range .Withdrawals}}<li>
+      <strong class="withdrawn-output">{{.HandoffID}}</strong>
+      · 生效时刻 <strong>{{.EffectiveMS}} ms</strong>
+      {{if .Reason}}<p class="note">{{.Reason}}</p>{{end}}
+    </li>{{end}}</ul>
+    <p class="muted">撤回只移除依赖该确切输出的成链交付；撤回生效前的回放仍保留当时原链。</p>
+  </section>
+  {{end}}
   {{range .Report.Results}}
   <article>
     <div class="heading">
@@ -37,7 +48,9 @@
     <h3>已观察候选</h3>
     <ul>{{range .Candidates}}<li>
       <strong>{{.ID}}</strong> · 完成时点 {{.VoicedMS}} ms
-      {{if .Fault}} · {{.Fault.Code}} · 断在 {{.Fault.AtHop}}{{with .Fault.RelatedID}}（{{.}}）{{end}}
+      {{if .Fault}} · {{faultLabel .Fault.Code}}
+      {{if eq .Fault.Code "output_withdrawn"}} · 断在 {{.Fault.AtHop}}（见上方撤回登记）
+      {{else}} · 断在 {{.Fault.AtHop}}{{with .Fault.RelatedID}}（{{.}}）{{end}}{{end}}
       {{else}} · 可核实{{end}}
     </li>{{end}}</ul>
     {{end}}
@@ -57,4 +70,3 @@
 </main>
 </body>
 </html>
-

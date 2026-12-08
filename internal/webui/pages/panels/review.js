@@ -53,8 +53,13 @@ function renderCandidate(item, selected, chooseTime) {
   choice.className = "time-link";
   row.append(title, choice);
   if (item.fault) {
-    const detail = (item.fault.at_hop ? " · 断在 " + item.fault.at_hop : "") +
-      (item.fault.related_id ? " · 关联 " + item.fault.related_id : "");
+    let detail;
+    if (item.fault.code === "output_withdrawn") {
+      detail = " · 撤回点 " + (item.fault.at_hop ?? item.id);
+    } else {
+      detail = (item.fault.at_hop ? " · 断在 " + item.fault.at_hop : "") +
+        (item.fault.related_id ? " · 关联 " + item.fault.related_id : "");
+    }
     row.append(element("p", faultLabel(item.fault) + detail, "fault"));
   } else {
     row.append(element("p", (selected ? "采用" : "可用") + " · 原讲至输出 " + at(item.elapsed_ms)));
